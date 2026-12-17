@@ -77,6 +77,7 @@ async function run(browser) {
   check(await l('#scroll').evaluate(el=>el.scrollTop)===210,'return restores scroll');
   await act('openWall'); await visible('.wish');
   check(await l('.wish').count()===4,'4 wishes per page');
+  check(await l('.author button').count()===0,'list authors have no social actions');
   check(await text('.title')===wishes[0].title,'hot order');
   for (const [width,height] of sizes) {
     await p.setViewportSize({width,height}); await layout(width+' list');
@@ -96,13 +97,19 @@ async function run(browser) {
   await act('like','w1'); check(await text('[data-id=w1].vote')==='128','unlike');
   await act('detail','w1');await visible('.discussion');
   await inspectPanels();
-  await act('follow');check(await text('.follow')==='已关注','follow');
+  check(await text('.author strong')===wishes[0].name && await l('.author button').count()===0,'named author is display only');
   await act('reply');await visible('#replyForm');await layout('reply');
   await l('[name=comment]').fill('   ');check(await l('#replyForm button').isDisabled(),'reject whitespace');
   await l('[name=comment]').fill('也想看幕后换场的花絮。'); await tap('#replyForm button');await visible('.pending');
   check((await text('.pending')).includes('仅自己可见'),'private pending');
   check((await text('.discussion h2')).includes('3'),'no new public comments');
+  const stored=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('51-wish-app-v1')));
+  const previous=await stored();
+  check(!('following' in previous),'new data has no following list');
+  await p.evaluate(data=>localStorage.setItem('51-wish-app-v1',JSON.stringify(data)),{...previous,following:[wishes[0].name]});
   await p.reload();await visible('.pending');check(await text('[data-id=w1-0]')==='27','persisted comment like');
+  assert.deepEqual(await stored(),previous,'only legacy following list removed');
+  check(!(await text('.detail')).includes('关注') && await l('[data-act=follow]').count()===0,'no legacy follow state in detail');
   await back('.wish');await act('stage',2);check(await l('.stage2').count()===4,'only fulfilled');
   await act('detail','w2');await visible('.detail');check(await l('.story').count()===3,'three stories');await layout('fulfilled');
   for (const id of [1,11,19]) {

@@ -157,7 +157,7 @@ h1,h2,h3,p,strong,span { overflow-wrap:anywhere; }
 @keyframes pop { 50% { transform:scale(1.25); } }
 .actions { gap:18px; margin-top:4px; min-height:45px; }
 .actions>:first-child { margin-right:auto; }
-.reward,.story-link,.text-link,.follow { color:var(--accent); font-weight:550; font-size:13px; }
+.reward,.story-link,.text-link { color:var(--accent); font-weight:550; font-size:13px; }
 .reward { background:#e6f8f2; padding:0 12px; border-radius:20px; height:31px; gap:6px; }
 .story-link,.text-link { min-height:38px; }
 .linked { display:grid; gap:9px; }
@@ -182,8 +182,6 @@ h1,h2,h3,p,strong,span { overflow-wrap:anywhere; }
 .intro,.discussion { background:white; padding:18px; }
 .intro h2,.reader h2 { font-size:19px; margin:15px 0 0; line-height:1.55; white-space:pre-wrap; text-wrap:balance; }
 .intro .reward { margin-top:16px; height:35px; }
-.follow { height:30px; gap:2px; font-size:12px; }
-.follow[aria-pressed=true] { color:var(--muted); }
 .intro .linked { margin-top:20px; border-top:1px solid var(--line); padding-top:17px; }
 .linked h2,.discussion h2 { margin:0 0 4px; font-size:16px; }
 .discussion { margin-top:10px; min-height:200px; }

@@ -7,11 +7,16 @@ const size = 4;
 const STORAGE = '51-wish-app-v1';
 const app = $('#app'), modal = $('#modals');
 const keyOf = (w,n) => w.id+'-'+n;
-const seed = {mine:[],likes:['w3'],pending:[],following:[],draft:null};
-let db = {...seed};
+let db = {mine:[],likes:['w3'],pending:[],draft:null};
 try {
   const data = JSON.parse(localStorage.getItem(STORAGE));
-  if(data && ['mine','likes','pending','following'].every(k=>Array.isArray(data[k]))) db = data;
+  if(data && ['mine','likes','pending'].every(k=>Array.isArray(data[k]))) {
+    db = data;
+    if('following' in db) {
+      delete db.following;
+      localStorage.setItem(STORAGE,JSON.stringify(db));
+    }
+  }
 } catch {}
 let toastTimer;
 function toast(text) {
@@ -147,10 +152,8 @@ function heart(key,n,small=false) {
 function avatar(name,image) {
   return image ? pic(image,'avatar') : `<span class="avatar ${name==='匿名'?'anonymous':'self'}">${name==='匿名'?icon('UserRound',21,2.2):esc(letters(name)[0])}</span>`;
 }
-function author(w,full=false) {
-  const followed = db.following.includes(w.name);
-  const follow = full && w.name!=='匿名' && !w.created ? button('follow',followed?'已关注':icon('Plus',13,2.4)+'关注','follow',w.id,`aria-pressed="${followed}"`):'';
-  return `<div class="author">${avatar(w.name,w.avatar)}<div class="byline"><strong>${esc(w.name)}</strong><small>${age(w)}${w.type?' · '+esc(w.type):''}</small></div>${follow}
+function author(w) {
+  return `<div class="author">${avatar(w.name,w.avatar)}<div class="byline"><strong>${esc(w.name)}</strong><small>${age(w)}${w.type?' · '+esc(w.type):''}</small></div>
     <span class="badge stage${w.stage}">${icon(['','Flame','CircleCheck','Clock3'][w.stage],13,2.2)}${stages[w.stage]}</span></div>`;
 }
 function highlights(w) {
@@ -213,7 +216,7 @@ function detail() {
   const w=getWish(state.id);
   if(!w) return `${head('心愿详情')}<main id="scroll">${empty()}</main>`;
   return `${head('心愿详情',tool('rules','CircleHelp','心愿规则'))}
-    <main id="scroll" class="detail"><article class="intro">${author(w,true)}<h2>${esc(w.title)}</h2>
+    <main id="scroll" class="detail"><article class="intro">${author(w)}<h2>${esc(w.title)}</h2>
       ${related(w,true)}${w.stage===1?reward(w):''}</article>${discussion(w)}</main>
     <footer class="response">${w.stage===3?'<span class="closed">征集已结束，不再接收新评论</span>':button('reply',icon('PenLine',16)+'说两句…','write',w.id)}${heart(w.id,w.base)}</footer>`;
 }
@@ -374,10 +377,6 @@ document.addEventListener('click',e=>{
       el.outerHTML=heart(id,Number(el.dataset.base),el.classList.contains('small'));
       if(wasKey) document.querySelector(`[data-act="like"][data-id="${id}"]`)?.focus({preventScroll:true});
       break;
-    }
-    case 'follow': {
-      const w=getWish(id); save({following:toggle(db.following,w.name)});
-      $('.author').outerHTML=author(w,true); break;
     }
     case 'copyAccount': copyText('@ningzhi001'); break;
   }
