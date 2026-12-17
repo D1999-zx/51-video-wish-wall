@@ -43,7 +43,8 @@ function age(w) {
   return m<1?'刚刚':m<60?`${m}分钟前`:m<1440?`${Math.floor(m/60)}小时前`:m<2880?'昨天':`${Math.floor(m/1440)}天前`;
 }
 $('#status').innerHTML = `<strong>9:41</strong><i></i><span>${icon('Signal',17,3.1)}${icon('Wifi',17,2.8)}<b></b></span>`;
-const home = {view:'wall',stage:0,sort:'hot',query:'',page:1,scroll:0,depth:0};
+const home = {view:'home',channel:'推荐',keyword:'',scroll:0,depth:0};
+const wall = {view:'wall',stage:0,sort:'hot',query:'',page:1,scroll:0};
 const restore = saved => saved?.view==='mine' ? {...home} : {...home,...saved};
 let state = restore(history.state);
 let returnFocus;
@@ -84,9 +85,49 @@ window.addEventListener('popstate',e=>{
 });
 history.scrollRestoration='manual';
 const head = (title,right='') => `<header class="subhead">${tool('back','ChevronLeft','返回','','',26)}<h1>${title}</h1>${right}</header>`;
+const collections = {
+  '推荐':[0,4,2,5,7,1,14,6,11,16,19],
+  '会员精选':[2,0,14,17,6,19,5],
+  '往期':[10,11,12,14,15,16,17,19]
+};
+function frontPage() {
+  const {channel,keyword}=state;
+  const searching=!!keyword;
+  const featured=channel==='推荐' && !searching;
+  const ids=searching ? Object.keys(content.articles).filter(id=>{
+    const {title,author}=content.articles[id];
+    return (title+' '+author).toLowerCase().includes(keyword.toLowerCase());
+  }) : collections[channel];
+  const tile=(id,lead=false)=>{
+    const {title,cover,author}=content.articles[id];
+    const label=lead?`<small>${icon('Sparkles',14)}今日精选</small>`:`<small>${esc(author)}</small>`;
+    return button('article',`${pic(cover)}<strong>${esc(title)}</strong>${label}`,lead?'lead':'tile',id);
+  };
+  const heading=searching?`搜索结果 · ${ids.length}`:featured?'热门推荐':channel;
+  return `<main id="scroll" class="homepage">
+    <header class="masthead">
+      <div class="shortcuts"><img src="${content.images.brand}" alt="51视频">
+        ${button('channel','会员精选','member','会员精选')}
+        ${button('checkin',pic('checkin'),'shortcut','','aria-label="签到"')}
+        ${button('channel',pic('archive'),'shortcut','往期','aria-label="往期"')}
+      </div>
+      <div class="search-row">
+        ${button('openWall',icon('Heart',17,2.2)+'心愿墙','wall-entry')}
+        <form id="homeSearch" role="search"><div class="search-box">${icon('Search',19,2.4)}<input type="search" name="keyword" autocomplete="off" aria-label="搜索首页内容" placeholder="输入你想搜索的内容" value="${esc(keyword)}" maxlength="120" enterkeyhint="search">${tool('clearHome','CircleX','清空搜索','','',16)}</div><button type="submit">搜索</button></form>
+      </div>
+    </header>
+    ${featured?tile(ids[0],true):''}
+    <div class="feed-heading"><h1>${featured?icon('Flame',20):''}${heading}</h1>${featured?'':button('channel','返回推荐','text-link','推荐')}</div>
+    ${ids.length?`<div class="tiles">${ids.slice(featured?1:0).map(id=>tile(id)).join('')}</div>`:`<div class="empty">${pic('empty')}<h3>没有找到“${esc(keyword)}”相关的内容</h3></div>`}
+  </main>`;
+}
+function showChannel(channel,keyword='') {
+  remember({channel,keyword,scroll:0});
+  render();
+}
 function banner() {
   return `<header class="banner">
-    <div class="brandrow"><div class="logo"><b>51</b>视频</div>${button('rules',icon('CircleHelp',15)+'心愿规则','rules')}</div>
+    <div class="brandrow">${tool('back','ChevronLeft','返回首页','','',25)}<div class="logo"><b>51</b>视频</div>${button('rules',icon('CircleHelp',15)+'心愿规则','rules')}</div>
     <div class="hero"><h1>求瓜<span>心愿墙</span></h1><p>写下想看的瓜，等瓜友来圆梦</p>${pic('melon','melon')}</div>
     <form id="searchForm" role="search">${icon('Search',18,2.2)}<input type="search" autocomplete="off" aria-label="搜索心愿" name="query" placeholder="搜搜有没有人提过你想看的瓜" maxlength="120" value="${esc(state.query)}" enterkeyhint="search">
     <div class="search-actions" ${state.query?'':'hidden'}>${tool('clear','CircleX','清空搜索','','',17)}<button type="submit">搜索</button></div></form>
@@ -178,12 +219,14 @@ function detail() {
 }
 function reader() {
   const p=content.articles[state.article];
-  return `${head('圆梦内容')}<main id="scroll" class="reader"><article><h2>${esc(p.title)}</h2><small>${esc(p.author)} · 51视频</small>${pic(p.cover)}${p.body.map(t=>`<p>${esc(t)}</p>`).join('')}</article>${button('back',icon('ChevronLeft',16)+'返回心愿','story-link')}</main>`;
+  return `${head(state.fromHome?'内容详情':'圆梦内容')}<main id="scroll" class="reader"><article><h2>${esc(p.title)}</h2><small>${esc(p.author)} · 51视频</small>${pic(p.cover)}${p.body.map(t=>`<p>${esc(t)}</p>`).join('')}</article>${button('back',icon('ChevronLeft',16)+(state.fromHome?'返回首页':'返回心愿'),'story-link')}</main>`;
 }
 function render() {
   hideSheet();
   $('#screen').classList.toggle('wall',state.view==='wall');
-  app.innerHTML=state.view==='detail'?detail():state.view==='article'?reader():list();
+  $('#screen').classList.toggle('home',state.view==='home');
+  const views={home:frontPage,wall:list,detail,article:reader};
+  app.innerHTML=views[state.view]();
   const scroll=$('#scroll');
   scroll.scrollTop=state.scroll;
   if(state.toComments && $('.discussion')) {
@@ -308,12 +351,21 @@ document.addEventListener('click',e=>{
   const {act,id}=el.dataset;
   switch(act) {
     case 'back': case 'close': back(); break;
-    case 'reset': remember({...home,sheet:null}); render(); break;
+    case 'openWall': visit(wall); break;
+    case 'channel': showChannel(id); break;
+    case 'clearHome': showChannel(state.channel); $('#homeSearch input').focus(); break;
+    case 'checkin': {
+      const today=new Date().toDateString();
+      if(db.checkin===today) toast('今天已经签到啦');
+      else if(save({checkin:today})) toast('签到成功');
+      break;
+    }
+    case 'reset': remember(wall); render(); break;
     case 'stage': setList({stage:Number(id)}); break;
     case 'choose': back(()=>setList({sort:id})); break;
     case 'page': setList({page:Number(id)}); break;
     case 'detail': case 'comments': visit({view:'detail',id,toComments:act==='comments'}); break;
-    case 'article': visit({view:'article',article:id}); break;
+    case 'article': visit({view:'article',article:id,fromHome:state.view==='home'}); break;
     case 'sort': case 'publish': case 'rules': case 'reward': case 'reply': openSheet(act,id); break;
     case 'clear': search(''); $('#searchForm input').focus(); break;
     case 'like': {
@@ -357,13 +409,14 @@ document.addEventListener('submit',e=>{
   const values=new FormData(form);
   const field=k=>String(values.get(k)||'').trim();
   const name=field('nickname')||'瓜友小满';
+  if(form.id==='homeSearch') showChannel(state.channel,field('keyword'));
   if(form.id==='searchForm') { search(field('query')); form.elements.query.blur(); }
   if(form.id==='publishForm' && validate(form)) {
     const created=Date.now();
     const w={id:'u'+created,created,title:form.elements.text.value.trim(),name:values.has('anon')?'匿名':name,type:field('type'),base:0,stage:1,comments:[],articles:[]};
     form.querySelector('button[type=submit]').disabled=true;
     const saved=save({mine:[w,...db.mine],draft:null});
-    back(()=>{remember({...home,sort:'new'}); render(); if(saved) toast('心愿已发布');});
+    back(()=>{remember({...wall,sort:'new'}); render(); if(saved) toast('心愿已发布');});
   }
   if(form.id==='replyForm') {
     const w=getWish(state.target);
@@ -374,7 +427,7 @@ document.addEventListener('submit',e=>{
   }
 });
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape' && (state.sheet || state.view!=='wall')) { e.preventDefault(); back(); }
+  if(e.key==='Escape' && (state.sheet || state.view!=='home')) { e.preventDefault(); back(); }
   if(e.key==='Tab' && !modal.hidden) {
     const controls=[...modal.querySelectorAll('button:enabled,input:enabled,textarea')].filter(n=>n.getClientRects().length);
     const first=controls[0],last=controls.at(-1);

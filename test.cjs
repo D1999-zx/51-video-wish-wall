@@ -37,7 +37,7 @@ async function run(browser) {
       const result=[];
       if(document.documentElement.scrollWidth>window.innerWidth+1) result.push('page');
       await Promise.all([...document.images].map(i=>i.decode()));
-      for (const el of document.querySelectorAll('#scroll,#app,.sheet-body,.filters,.author,.dock,.actions,.title,.choices,.primary,.story,.editor,.nickname,.byline,.response,.reader')) {
+      for (const el of document.querySelectorAll('#scroll,#app,.shortcuts,.search-row,.wall-entry,#homeSearch,.search-box,.tiles,.sheet-body,.filters,.author,.dock,.actions,.title,.choices,.primary,.story,.editor,.nickname,.byline,.response,.reader')) {
         if(el.clientWidth && el.scrollWidth>el.clientWidth+1 && !el.classList.contains('byline')) result.push(el.className);
       }
       const a=document.querySelector('.melon')?.getBoundingClientRect();
@@ -47,10 +47,38 @@ async function run(browser) {
     });
     check(!faults.length,label+' overflow: '+faults.join(','));
   };
-  await p.goto(file); await visible('.wish');
+  const sizes=[[320,568],[360,740],[375,812],[390,844],[414,896],[430,932],[768,1024],[1366,768],[1440,960],[844,390]];
+  await p.goto(file); await visible('.wall-entry');
+  check(await text('.wall-entry')==='心愿墙' && await l('.wall-entry').count()===1,'single wall entrance');
+  for(const [width,height] of sizes) {
+    await p.setViewportSize({width,height}); await layout(width+' home');
+    const entry=await l('.wall-entry').boundingBox(), box=await l('.search-box').boundingBox(), submit=await l('#homeSearch [type=submit]').boundingBox();
+    check(entry.x+entry.width<box.x && Math.abs(entry.y-box.y)<1 && entry.height===box.height && box.x+box.width<=submit.x+1 && submit.x+submit.width<=width+1,width+' entrance left of search');
+    await act('openWall'); await visible('.wish');
+    await tap('.brandrow [aria-label="返回首页"]'); await visible('.wall-entry');
+  }
+  await p.setViewportSize({width:390,height:844});
+  await act('channel','会员精选'); check(await text('.feed-heading h1')==='会员精选','member picks');
+  await act('channel','往期'); check(await text('.feed-heading h1')==='往期','past issues');
+  await act('channel','推荐'); await visible('.lead');
+  await act('checkin'); check(await text('#toast')==='签到成功','check in');
+  await act('checkin'); check(await text('#toast')==='今天已经签到啦','no repeat check in');
+  await l('[name=keyword]').fill('吉他'); await tap('#homeSearch [type=submit]');
+  check(await l('.tile').count()===1 && await text('.tile strong')===articles[5].title,'home search');
+  await tap('.tile'); await visible('.reader'); check(await text('.reader .story-link')==='返回首页','home article');
+  await back('.homepage'); await act('openWall'); await visible('.wish');
+  check(await l('[name=query]').inputValue()==='','home and wall queries separate');
+  await l('[name=query]').fill('no matches'); await act('reset'); await visible('.wish');
+  await p.goBack(); await visible('.homepage');
+  check(await l('[name=keyword]').inputValue()==='吉他' && await l('.tile').count()===1,'return restores search');
+  await act('clearHome'); await visible('.lead');
+  await l('#scroll').evaluate(el=>el.scrollTop=210);
+  await act('openWall'); await visible('.wish'); await p.keyboard.press('Escape'); await visible('.homepage');
+  check(await l('#scroll').evaluate(el=>el.scrollTop)===210,'return restores scroll');
+  await act('openWall'); await visible('.wish');
   check(await l('.wish').count()===4,'4 wishes per page');
   check(await text('.title')===wishes[0].title,'hot order');
-  for (const [width,height] of [[320,568],[360,740],[375,812],[390,844],[414,896],[430,932],[768,1024],[1366,768],[1440,960],[844,390]]) {
+  for (const [width,height] of sizes) {
     await p.setViewportSize({width,height}); await layout(width+' list');
     check(await l('.dock button').count()===1 && await text('.dock button')==='发布心愿',width+' single publish button');
     const dock=await l('.dock').boundingBox(), compose=await l('.compose').boundingBox();
@@ -113,6 +141,8 @@ async function run(browser) {
   await p.reload();await visible('.wish');check(await text('.byline strong')==='我自己的昵称','named wish persisted');
   check((await text('.title')).includes('<b>不是标签</b>') && !(await l('.title b').count()),'display input as text');
   await p.setViewportSize({width:320,height:568});await layout('long text list');await tap('.title');await visible('.detail');await layout('long text detail');
+  await back('.wish'); await tap('.brandrow .tool'); await visible('.homepage');
+  check(await l('.wall-entry').isVisible(),'published wish keeps homepage in history');
   check(!errors.length,errors.join('\n')); console.log(`${checks} checks passed; offline; no page errors.`);
 }
 (async()=>{

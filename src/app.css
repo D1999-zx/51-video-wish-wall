@@ -64,9 +64,45 @@ h1,h2,h3,p,strong,span { overflow-wrap:anywhere; }
 }
 @media(min-width:580px) and (max-height:549px) { .device { max-width:450px; } }
 @media(max-width:579px) { body { background:white; } }
+.home #status,.homepage,.masthead { background:#f6f8f8; }
+.homepage { padding:0 12px calc(20px + var(--safe)); }
+.masthead { position:sticky; top:0; padding:0 0 11px; z-index:2; }
+.shortcuts { display:grid; grid-template-columns:19.5% 1fr 24.25% 24.25%; gap:1%; align-items:center; height:44px; margin-bottom:7px; }
+.shortcuts img { width:100%; }
+.shortcuts button { height:100%; }
+.member { font-weight:700; color:#19232f; font-size:16px; }
+.search-row,#homeSearch,.search-box { display:flex; align-items:center; }
+.search-row { gap:9px; }
+.wall-entry { height:39px; padding:0 13px; color:white; font-size:15px; font-weight:650; background:linear-gradient(120deg,#08b995,#009782); border-radius:24px; box-shadow:inset 0 1px 1px #51dec1,0 2px 5px #009b831c; }
+.wall-entry .icon { fill:white; }
+#homeSearch,.search-box,.search-box input { flex:1; min-width:0; }
+#homeSearch { color:#637681; }
+.search-box { height:39px; border-radius:25px; background:#e8eced; padding:0 10px 0 13px; gap:6px; }
+.search-box:focus-within { box-shadow:inset 0 0 0 1px #59c6b0; }
+.search-box input { height:100%; color:var(--ink); }
+.search-box input::placeholder { color:#677b86; font-size:14px; }
+.search-box .tool { width:28px; margin-right:-6px; }
+.search-box input:placeholder-shown+.tool { display:none; }
+#homeSearch [type=submit] { height:40px; width:41px; justify-content:flex-end; font-size:15px; }
+.lead { width:100%; display:block; position:relative; aspect-ratio:16/9; color:white; text-align:left; overflow:hidden; border-radius:8px; background:#2c2b43; }
+.lead img,.tile img { width:100%; aspect-ratio:16/9; object-fit:cover; }
+.lead strong { position:absolute; inset:auto 0 0; padding:44px 14px 14px; background:linear-gradient(transparent,#0d172cd9); font-size:16px; line-height:1.5; }
+.lead small { display:flex; align-items:center; gap:4px; position:absolute; left:12px; top:12px; padding:4px 8px; background:#171d35aa; color:white; border-radius:5px; }
+.lead .icon { color:#ffe393; }
+.feed-heading,.feed-heading h1 { display:flex; align-items:center; }
+.feed-heading { justify-content:space-between; height:50px; }
+.feed-heading h1 { font-size:17px; gap:5px; }
+.feed-heading .icon { color:#ff6545; fill:#ffcab2; }
+.tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 10px; }
+.tile { display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; text-align:left; line-height:1.5; }
+.tile img { border-radius:7px; }
+.tile strong { font-size:14px; font-weight:600; margin-top:2px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.tile small { margin-top:auto; }
 .banner { position:relative; padding:0 18px 8px; background:linear-gradient(180deg,#dcf8ee 0%,#eafbf5 63%,white 100%); }
 .brandrow,.hero,.author,.actions,.subhead,.response,.sheet header,.switchline,.nickname { display:flex; align-items:center; }
-.brandrow { justify-content:space-between; height:39px; position:relative; z-index:1; }
+.brandrow { height:39px; position:relative; z-index:1; }
+.brandrow .tool { margin-left:-13px; color:#153b35; }
+.brandrow .rules { margin-left:auto; }
 .logo { display:flex; align-items:center; gap:4px; font-weight:750; font-size:15px; color:#153b35; }
 .logo b { font:italic 1000 23px/1 Arial,sans-serif; color:var(--brand); -webkit-text-stroke:.8px var(--brand); }
 .rules { height:38px; font-size:12px; color:#416b63; }
@@ -210,6 +246,13 @@ h1,h2,h3,p,strong,span { overflow-wrap:anywhere; }
 @keyframes slide { from { transform:translateY(28px); } }
 @keyframes fade { from { opacity:0; } }
 @media(max-width:365px) {
+  .homepage { padding-inline:9px; }
+  .member { font-size:14px; }
+  .search-row { gap:7px; }
+  .wall-entry { font-size:14px; padding:0 10px; }
+  .search-box { gap:4px; padding-inline:9px; }
+  .search-box input::placeholder { font-size:13px; }
+  #homeSearch [type=submit] { width:36px; font-size:14px; }
   .hero h1 { font-size:26px; }
   .hero p { font-size:12px; }
   .melon { width:41%; bottom:12px; }
