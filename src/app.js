@@ -3,7 +3,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 const letters = s => Array.from(s);
 const stages = ['全部','征集中','已圆梦','已结束'];
 const types = ['社会热门','明星曝光','网黄新作','成人短剧'];
-const size = 4;
+const batchSize = 8;
 const STORAGE = '51-wish-app-v1';
 const app = $('#app'), modal = $('#modals');
 const keyOf = (w,n) => w.id+'-'+n;
@@ -42,14 +42,13 @@ const toggle = (list,v) => list.includes(v) ? list.filter(x=>x!==v) : [...list,v
 const all = () => [...db.mine,...content.wishes];
 const getWish = id => all().find(w=>w.id===id);
 const count = (key,n) => n+Number(db.likes.includes(key));
-const stamp = w => w.created || (Date.now()-w.hours*3600000);
 function age(w) {
-  const m = Math.max(0,Math.floor((Date.now()-stamp(w))/60000));
+  const m = w.created ? Math.max(0,Math.floor((Date.now()-w.created)/60000)) : w.minutes ?? w.hours*60;
   return m<1?'刚刚':m<60?`${m}分钟前`:m<1440?`${Math.floor(m/60)}小时前`:m<2880?'昨天':`${Math.floor(m/1440)}天前`;
 }
 $('#status').innerHTML = `<strong>9:41</strong><i></i><span>${icon('Signal',17,3.1)}${icon('Wifi',17,2.8)}<b></b></span>`;
 const home = {view:'home',channel:'推荐',keyword:'',scroll:0,depth:0};
-const wall = {view:'wall',stage:0,sort:'hot',query:'',page:1,scroll:0};
+const wall = {view:'wall',stage:0,sort:'hot',query:'',limit:batchSize,scroll:0};
 const restore = saved => saved?.view==='mine' ? {...home} : {...home,...saved};
 let state = restore(history.state);
 let returnFocus;
@@ -142,6 +141,7 @@ function filters() {
   return `<nav class="filters" aria-label="心愿状态">
     ${stages.map((name,i)=>button('stage',name,i===state.stage?'selected':'',i,`aria-pressed="${i===state.stage}"`)).join('')}
     ${button('sort',icon('ArrowDownWideNarrow',16,2.1)+(state.sort==='hot'?'最热':'最新'),'sort','','aria-label="心愿排序"')}
+    ${tool('layout',state.single?'LayoutGrid':'AlignLeft',state.single?'切换为双列瀑布流':'切换为单列列表','','',18)}
   </nav>`;
 }
 function heart(key,n,small=false) {
@@ -149,23 +149,34 @@ function heart(key,n,small=false) {
   const label = (on?'取消点赞':'点赞')+(small?'评论':'心愿');
   return button('like',icon('Heart',small?14:19)+`<span>${count(key,n)}</span>`,'vote'+(small?' small':''),key,`data-base="${n}" aria-pressed="${on}" aria-label="${label} ${count(key,n)}" title="${label}"`);
 }
-function avatar(name,image) {
-  return image ? pic(image,'avatar') : `<span class="avatar ${name==='匿名'?'anonymous':'self'}">${name==='匿名'?icon('UserRound',21,2.2):esc(letters(name)[0])}</span>`;
+const portraits = new Map(Object.entries(content.commentAvatars));
+for(const w of content.wishes) if(w.avatar) portraits.set(w.name,w.avatar);
+function portrait(name,local) {
+  const image=!local && portraits.get(name);
+  return image ? pic(image,'avatar') : `<span class="avatar self">${esc(letters(name)[0])}</span>`;
+}
+function avatar(name,local=false) {
+  if(name==='匿名') return `<span class="avatar anonymous">${icon('UserRound',21,2.2)}</span>`;
+  return button('profile',portrait(name,local),'avatar-link',name,`data-local="${local}" aria-label="查看${esc(name)}的主页"`);
 }
 function author(w) {
-  return `<div class="author">${avatar(w.name,w.avatar)}<div class="byline"><strong>${esc(w.name)}</strong><small>${age(w)}${w.type?' · '+esc(w.type):''}</small></div>
+  return `<div class="author">${avatar(w.name,!!w.created)}<div class="byline"><strong>${esc(w.name)}</strong><small>${age(w)}${w.type?' · '+esc(w.type):''}</small></div>
     <span class="badge stage${w.stage}">${icon(['','Flame','CircleCheck','Clock3'][w.stage],13,2.2)}${stages[w.stage]}</span></div>`;
+}
+function rankedComments(w) {
+  // Keep the original keys so a change in rank never moves a like to a different comment.
+  return w.comments.map((c,i)=>({...c,key:keyOf(w,i),replies:c.replies||[]}))
+    .sort((a,b)=>b.replies.length-a.replies.length || a.minutes-b.minutes);
 }
 function highlights(w) {
   if(!w.comments.length) return '';
-  const top = w.comments.map(([name,text,n],i)=>({name,text,n,key:keyOf(w,i)}))
-    .sort((a,b)=>count(b.key,b.n)-count(a.key,a.n)).slice(0,2);
-  return `<div class="highlights">${top.map(({name,text,n,key},i)=>`<div>${button('comments',`<em class="rank r${i}">${i?'热门':'神评'}</em><span><b>${esc(name)}：</b>${esc(text)}</span>`,'quote',w.id)}${heart(key,n,true)}</div>`).join('')}</div>`;
+  const top=rankedComments(w).slice(0,3);
+  return `<div class="highlights">${top.map(({name,text,likes,key})=>`<div>${button('comments',`<span><b>${esc(name)}：</b>${esc(text)}</span>`,'quote',w.id,`data-comment="${key}"`)}${heart(key,likes,true)}</div>`).join('')}</div>`;
 }
 const reward = w => button('reward',icon('Send',16,2)+'有偿投稿','reward',w.id);
 function actions(w) {
-  const first = w.stage===1 ? reward(w) : w.stage===2 ? button('detail',icon('BookOpen',16)+'圆梦内容 · '+w.articles.length+' 篇','story-link',w.id) : '<small>征集已结束</small>';
-  return `<div class="actions">${first}${button('comments',icon('MessageCircle',19)+(w.comments.length|| (w.stage===3?'0':'抢首评')),'chat',w.id,'aria-label="查看全部评论 '+w.comments.length+'"')}${heart(w.id,w.base)}</div>`;
+  const first = w.stage===1 ? reward(w) : w.stage===2 ? button('detail',icon('BookOpen',16)+`<span>圆梦<span class="full-label">内容</span> · ${w.articles.length} 篇</span>`,'story-link',w.id) : '<small>征集已结束</small>';
+  return `<div class="actions">${first}${button('comments',icon('MessageCircle',19)+w.comments.length,'chat',w.id,'aria-label="查看全部评论 '+w.comments.length+'"')}${heart(w.id,w.base)}</div>`;
 }
 function related(w,full) {
   if(w.stage===3 && w.note) return `<p class="end-note">${esc(w.note)}</p>`;
@@ -191,25 +202,56 @@ function empty() {
   const text=state.query?`没有找到“${esc(state.query)}”相关的心愿`:'暂无这类心愿';
   return `<div class="empty">${pic('empty')}<h3>${text}</h3>${button('reset','查看全部心愿','text-link')}</div>`;
 }
-function listBody() {
-  const items=results(), pages=Math.ceil(items.length/size);
-  if(!items.length) return empty();
-  const current=Math.max(1,Math.min(state.page,pages));
-  const pager=pages>1?`<nav class="pager" aria-label="心愿翻页">${button('page',icon('ChevronLeft',17)+'上一页','',current-1,current===1?'disabled':'')}
-    <label>${current} / ${pages}${icon('ChevronDown',14)}<select aria-label="跳转页码" id="pageNum">${Array.from({length:pages},(_,i)=>`<option value="${i+1}" ${current===i+1?'selected':''}>第 ${i+1} 页</option>`).join('')}</select></label>
-    ${button('page','下一页'+icon('ChevronRight',17),'',current+1,current===pages?'disabled':'')}</nav>`:'';
-  return `${state.query?`<p class="found">找到 ${items.length} 条心愿</p>`:''}${items.slice((current-1)*size,current*size).map(card).join('')}${pager}`;
-}
 function list() {
-  return `<main id="scroll" class="feed">${banner()}${filters()}<div id="list">${listBody()}</div></main>
+  return `<main id="scroll" class="feed">${banner()}${filters()}<div id="list"></div></main>
     <footer class="dock">${button('publish',icon('Plus',21,2.4)+'发布心愿','primary compose')}</footer>`;
+}
+// One-pixel grid rows let each card take its own height without reordering the DOM.
+function sizeCards(cards) {
+  const heights=cards.map(el=>Math.ceil(el.getBoundingClientRect().height)+10);
+  cards.forEach((el,i)=>{el.style.gridRowEnd=`span ${heights[i]}`;});
+}
+const cardSizes=new ResizeObserver(entries=>sizeCards(entries.map(e=>e.target)));
+let moreCards;
+function stopFeed() {
+  cardSizes.disconnect();
+  moreCards?.disconnect();
+}
+function mountFeed() {
+  const items=results(), list=$('#list');
+  if(!items.length) {list.innerHTML=empty();return;}
+  list.innerHTML=`${state.query?`<p class="found">找到 ${items.length} 条心愿</p>`:''}<div class="cards ${state.single?'single':'waterfall'}"></div><p class="feed-tail" role="status"></p>`;
+  const grid=$('.cards'), tail=$('.feed-tail');
+  function append(limit) {
+    const start=grid.childElementCount;
+    grid.insertAdjacentHTML('beforeend',items.slice(start,limit).map(card).join(''));
+    if(!state.single) {
+      const cards=[...grid.children].slice(start);
+      sizeCards(cards);
+      for(const el of cards) cardSizes.observe(el);
+    }
+    const done=grid.childElementCount===items.length;
+    tail.textContent=done?'已显示全部心愿':'加载中…';
+    if(!done) moreCards.observe(tail);
+  }
+  moreCards=new IntersectionObserver(entries=>{
+    if(!tail.isConnected || !entries.some(entry=>entry.isIntersecting)) return;
+    moreCards.unobserve(tail);
+    remember({limit:grid.childElementCount+batchSize});
+    append(state.limit);
+  },{root:$('#scroll'),rootMargin:'0px 0px 180px'});
+  append(state.limit||batchSize);
+}
+function thread(replies) {
+  if(!replies.length) return '';
+  return `<details class="thread"><summary>${replies.length} 条回复 ${icon('ChevronDown',14)}</summary>${replies.map(r=>`<div>${avatar(r.name)}<p><strong>${esc(r.name)}：</strong>${esc(r.text)}</p></div>`).join('')}</details>`;
 }
 function discussion(w) {
   const pending=db.pending.filter(c=>c.id===w.id);
-  const comments=w.comments.map(([name,text,n],i)=>`<div class="comment">${avatar(name,['coast','flowers','train'][i%3])}<div><strong>${esc(name)}${!i?'<em class="rank r0">神评</em>':''}</strong><p>${esc(text)}</p></div>${heart(keyOf(w,i),n,true)}</div>`).join('');
+  const comments=rankedComments(w).map(c=>`<div class="comment" id="comment-${c.key}">${avatar(c.name)}<div><strong>${esc(c.name)}</strong><small>${age(c)}</small><p>${esc(c.text)}</p>${thread(c.replies)}</div>${heart(c.key,c.likes,true)}</div>`).join('');
   return `<section class="discussion"><h2>全部评论 <small>${w.comments.length}</small></h2>
-    ${pending.map(c=>`<div class="comment pending">${avatar(c.name)}<div><strong>${esc(c.name)}</strong><span>审核中 · 仅自己可见</span><p>${esc(c.text)}</p></div></div>`).join('')}
-    ${comments || (!pending.length?`<div class="no-replies">${w.stage===3?'暂无评论':'还没有评论，来抢首评吧'}</div>`:'')}
+    ${pending.map(c=>`<div class="comment pending">${avatar(c.name,true)}<div><strong>${esc(c.name)}</strong><span>审核中 · 仅自己可见</span><p>${esc(c.text)}</p></div></div>`).join('')}
+    ${comments || (!pending.length?'<div class="no-replies">暂无评论</div>':'')}
   </section>`;
 }
 function detail() {
@@ -220,30 +262,62 @@ function detail() {
       ${related(w,true)}${w.stage===1?reward(w):''}</article>${discussion(w)}</main>
     <footer class="response">${w.stage===3?'<span class="closed">征集已结束，不再接收新评论</span>':button('reply',icon('PenLine',16)+'说两句…','write',w.id)}${heart(w.id,w.base)}</footer>`;
 }
+function profile() {
+  const {user,local}=state;
+  const wishes=(local?db.mine:content.wishes).filter(w=>w.name===user && w.name!=='匿名');
+  const comments=[];
+  // A local nickname can coincide with a sample user. Never mix their activity.
+  if(!local) for(const w of content.wishes) {
+    for(const c of rankedComments(w)) {
+      if(c.name===user) comments.push({...c,w});
+      for(const r of c.replies) if(r.name===user) comments.push({...r,w,parent:c.key});
+    }
+  }
+  const likes=wishes.reduce((sum,w)=>sum+count(w.id,w.base),0)+comments.reduce((sum,c)=>sum+(c.key?count(c.key,c.likes):0),0);
+  const section=state.section || (wishes.length?'wishes':'comments');
+  const tab=(id,name,n)=>button('profileTab',`${name} <small>${n}</small>`,section===id?'selected':'',id,`aria-pressed="${section===id}"`);
+  const rows=section==='wishes' ? wishes.map(w=>button('detail',`<span><small class="stage-text${w.stage}">${stages[w.stage]} · ${age(w)}</small><strong>${esc(w.title)}</strong></span>${icon('ChevronRight',18)}`,'activity',w.id))
+    : comments.map(c=>button('comments',`<span><small>${c.parent?'回复':age(c)}</small><strong>${esc(c.text)}</strong><p>${esc(c.w.title)}</p></span>${icon('ChevronRight',18)}`,'activity',c.w.id,`data-comment="${c.parent||c.key}" ${c.parent?'data-expand="true"':''}`));
+  return `${head('用户主页')}<main id="scroll" class="profile">
+    <div class="profile-cover">${pic('sail')}</div>
+    <section class="identity">${portrait(user,local)}<h2>${esc(user)}</h2><small>${icon('Heart',15)}获赞 ${likes}</small></section>
+    <nav class="filters" aria-label="公开动态">${tab('wishes','心愿',wishes.length)}${tab('comments','评论',comments.length)}</nav>
+    <section class="activities">${rows.join('')||`<div class="empty">${pic('empty')}<h3>暂无公开${section==='wishes'?'心愿':'评论'}</h3></div>`}</section>
+  </main>`;
+}
 function reader() {
   const p=content.articles[state.article];
   return `${head(state.fromHome?'内容详情':'圆梦内容')}<main id="scroll" class="reader"><article><h2>${esc(p.title)}</h2><small>${esc(p.author)} · 51视频</small>${pic(p.cover)}${p.body.map(t=>`<p>${esc(t)}</p>`).join('')}</article>${button('back',icon('ChevronLeft',16)+(state.fromHome?'返回首页':'返回心愿'),'story-link')}</main>`;
 }
 function render() {
+  stopFeed();
   hideSheet();
   $('#screen').classList.toggle('wall',state.view==='wall');
   $('#screen').classList.toggle('home',state.view==='home');
-  const views={home:frontPage,wall:list,detail,article:reader};
+  const views={home:frontPage,wall:list,detail,profile,article:reader};
   app.innerHTML=views[state.view]();
+  if(state.view==='wall') mountFeed();
   const scroll=$('#scroll');
+  if(state.view==='detail') {
+    for(const el of document.querySelectorAll('.thread')) el.open=state.expanded?.includes(el.closest('.comment').id);
+  }
   scroll.scrollTop=state.scroll;
   if(state.toComments && $('.discussion')) {
-    scroll.scrollTop=$('.discussion').offsetTop-10;
+    const target=state.comment && document.getElementById('comment-'+state.comment);
+    if(target && state.expand) target.querySelector('.thread').open=true;
+    scroll.scrollTop=(target||$('.discussion')).offsetTop-10;
+    if(target) target.classList.add('target');
     remember({toComments:false,scroll:scroll.scrollTop});
   }
   if(state.sheet) showSheet();
 }
 function setList(change,showTop=false) {
+  stopFeed();
   const scroll=$('#scroll');
   const top=showTop?0:Math.min(scroll.scrollTop,$('.banner')?.offsetHeight||0);
-  remember({page:1,...change,scroll:top});
+  remember({limit:batchSize,...change,scroll:top});
   $('.filters').outerHTML=filters();
-  $('#list').innerHTML=listBody();
+  mountFeed();
   scroll.scrollTop=top;
 }
 function publishForm() {
@@ -291,12 +365,22 @@ function rules() {
   </div>${button('close','知道了','primary wide')}`;
 }
 function rewardInfo(w) {
-  return `<p class="source">${esc(w.title)}</p><div class="steps">
-    <section>${icon('FileText')}<div><h3>整理投稿材料</h3><p>写明时间、背景与经过，附上可核验的公开来源。图片和视频需有使用权，请勿泄露他人隐私。</p></div></section>
-    <section>${icon('Send')}<div><h3>联系编辑</h3><p>在 Telegram 核对投稿联系人后，自行发送材料。</p>
-    ${button('copyAccount','@ningzhi001 '+icon('Copy',15),'text-link','','aria-label="复制投稿联系人"')}</div></section>
-    <section>${icon('BadgeCheck')}<div><h3>等待审核</h3><p>投稿过审后可获现金奖励，具体金额以编辑审核结果为准。</p></div></section>
-    </div>`;
+  const link=(url,label=url)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  const contact='https://t.me/ningzhi001';
+  return `<div class="submission">
+    <p class="source">${esc(w.title)}</p>
+    <h3>吃瓜投稿方法</h3>
+    <p>通过电报（Telegram）联系编辑投稿：</p>
+    <div class="contact">${icon('Send',17)}${link(contact)}${tool('copyAccount','Copy','复制投稿联系人','','',17)}</div>
+    <ol>
+      <li><strong>下载电报 App</strong><p>访问 ${link('https://telegram.org/')} 下载安装。如果网页打不开，可开启 VPN 后重试。</p></li>
+      <li><strong>搜索投稿联系人</strong><p>在电报搜索框输入 ${link(contact,'@ningzhi001')}，核对联系人或群组的用户名。</p></li>
+      <li><strong>发送投稿资料</strong><p>在${link(contact,'电报对话')}中直接发送给编辑，建议附上标题、图片及说明、视频资料和相关文案。</p></li>
+    </ol>
+    <p class="bonus">${icon('BadgeCheck',17)}稿件通过审核后可获现金奖励，金额以审核结果为准。</p>
+    <p class="privacy">请只提交有权使用的素材，勿泄露他人隐私。</p>
+    <p class="vpn">上网工具推荐：${link('https://51sptv.com/62034.html','蚂蚁加速器VPN')}</p>
+  </div>`;
 }
 function openSheet(sheet,target) {
   returnFocus=document.activeElement;
@@ -345,6 +429,7 @@ function search(value) {
 }
 document.addEventListener('click',e=>{
   if(e.target===modal) { back(); return; }
+  if(e.target.closest('.anonymous')) return;
   const el=e.target.closest('[data-act]');
   if(!el) {
     const item=e.target.closest('[data-wish]');
@@ -366,8 +451,25 @@ document.addEventListener('click',e=>{
     case 'reset': remember(wall); render(); break;
     case 'stage': setList({stage:Number(id)}); break;
     case 'choose': back(()=>setList({sort:id})); break;
-    case 'page': setList({page:Number(id)}); break;
-    case 'detail': case 'comments': visit({view:'detail',id,toComments:act==='comments'}); break;
+    case 'layout': {
+      const anchor=[...document.querySelectorAll('.wish')].find(item=>item.getBoundingClientRect().bottom>$('.filters').getBoundingClientRect().bottom);
+      const offset=anchor?.getBoundingClientRect().top;
+      const top=scrollTop();
+      setList({single:!state.single,limit:state.limit});
+      if(anchor && top>$('.banner').offsetHeight) {
+        const item=document.querySelector(`[data-wish="${anchor.dataset.wish}"]`);
+        if(item) $('#scroll').scrollTop+=item.getBoundingClientRect().top-offset;
+      }
+      break;
+    }
+    case 'profile': {
+      if(id==='匿名') break;
+      const expanded=[...document.querySelectorAll('.comment:has(.thread[open])')].map(c=>c.id);
+      remember({expanded});
+      visit({view:'profile',user:id,local:el.dataset.local==='true',section:null});break;
+    }
+    case 'profileTab': remember({section:id,scroll:0}); render(); break;
+    case 'detail': case 'comments': visit({view:'detail',id,toComments:act==='comments',comment:el.dataset.comment,expand:!!el.dataset.expand,expanded:[]}); break;
     case 'article': visit({view:'article',article:id,fromHome:state.view==='home'}); break;
     case 'sort': case 'publish': case 'rules': case 'reward': case 'reply': openSheet(act,id); break;
     case 'clear': search(''); $('#searchForm input').focus(); break;
@@ -400,7 +502,6 @@ document.addEventListener('change',e=>{
   if(t.name==='anon') {
     t.form.elements.nickname.disabled=t.checked; $('.nickname').hidden=t.checked; keepDraft();
   }
-  if(t.id==='pageNum') setList({page:Number(t.value)});
 });
 document.addEventListener('submit',e=>{
   e.preventDefault();
@@ -422,13 +523,13 @@ document.addEventListener('submit',e=>{
     if(!w || w.stage===3 || !field('comment')) return;
     form.querySelector('button[type=submit]').disabled=true;
     const saved=save({pending:[{id:w.id,name,text:field('comment')},...db.pending]});
-    back(()=>{remember({toComments:true}); render(); if(saved) toast('评论已提交，审核通过后公开');});
+    back(()=>{remember({toComments:true,comment:null}); render(); if(saved) toast('评论已提交，审核通过后公开');});
   }
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape' && (state.sheet || state.view!=='home')) { e.preventDefault(); back(); }
   if(e.key==='Tab' && !modal.hidden) {
-    const controls=[...modal.querySelectorAll('button:enabled,input:enabled,textarea')].filter(n=>n.getClientRects().length);
+    const controls=[...modal.querySelectorAll('a[href],button:enabled,input:enabled,textarea')].filter(n=>n.getClientRects().length);
     const first=controls[0],last=controls.at(-1);
     if(e.shiftKey && (document.activeElement===first || document.activeElement===$('.sheet'))) {e.preventDefault();last.focus();}
     else if(!e.shiftKey && document.activeElement===last) {e.preventDefault();first.focus();}
