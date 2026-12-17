@@ -157,7 +157,7 @@ function portrait(name,local) {
 }
 function avatar(name,local=false) {
   if(name==='匿名') return `<span class="avatar anonymous">${icon('UserRound',21,2.2)}</span>`;
-  return button('profile',portrait(name,local),'avatar-link',name,`data-local="${local}" aria-label="查看${esc(name)}的主页"`);
+  return button('profile',portrait(name,local),'avatar-link',name,`aria-label="查看${esc(name)}的个人主页"`);
 }
 function author(w) {
   return `<div class="author">${avatar(w.name,!!w.created)}<div class="byline"><strong>${esc(w.name)}</strong><small>${age(w)}${w.type?' · '+esc(w.type):''}</small></div>
@@ -165,13 +165,19 @@ function author(w) {
 }
 function rankedComments(w) {
   // Keep the original keys so a change in rank never moves a like to a different comment.
-  return w.comments.map((c,i)=>({...c,key:keyOf(w,i),replies:c.replies||[]}))
-    .sort((a,b)=>b.replies.length-a.replies.length || a.minutes-b.minutes);
+  return w.comments.map((c,i)=>({...c,key:keyOf(w,i)}))
+    .sort((a,b)=>count(b.key,b.likes)-count(a.key,a.likes) || a.minutes-b.minutes);
+}
+const sampleTime=Date.now();
+function commentTime(c) {
+  if(!c.created && c.minutes==null) return '';
+  const date=new Date(c.created || sampleTime-c.minutes*60000);
+  return `<time datetime="${date.toISOString()}" title="${date.toLocaleString('zh-CN')}">${age(c)}</time>`;
 }
 function highlights(w) {
   if(!w.comments.length) return '';
   const top=rankedComments(w).slice(0,3);
-  return `<div class="highlights">${top.map(({name,text,likes,key})=>`<div>${button('comments',`<span><b>${esc(name)}：</b>${esc(text)}</span>`,'quote',w.id,`data-comment="${key}"`)}${heart(key,likes,true)}</div>`).join('')}</div>`;
+  return `<div class="highlights">${top.map(c=>`<div>${button('comments',`<span><b>${esc(c.name)}：</b>${esc(c.text)}</span>`,'quote',w.id,`data-comment="${c.key}"`)}${commentTime(c)}${heart(c.key,c.likes,true)}</div>`).join('')}</div>`;
 }
 const reward = w => button('reward',icon('Send',16,2)+'有偿投稿','reward',w.id);
 function actions(w) {
@@ -242,15 +248,11 @@ function mountFeed() {
   },{root:$('#scroll'),rootMargin:'0px 0px 180px'});
   append(state.limit||batchSize);
 }
-function thread(replies) {
-  if(!replies.length) return '';
-  return `<details class="thread"><summary>${replies.length} 条回复 ${icon('ChevronDown',14)}</summary>${replies.map(r=>`<div>${avatar(r.name)}<p><strong>${esc(r.name)}：</strong>${esc(r.text)}</p></div>`).join('')}</details>`;
-}
 function discussion(w) {
   const pending=db.pending.filter(c=>c.id===w.id);
-  const comments=rankedComments(w).map(c=>`<div class="comment" id="comment-${c.key}">${avatar(c.name)}<div><strong>${esc(c.name)}</strong><small>${age(c)}</small><p>${esc(c.text)}</p>${thread(c.replies)}</div>${heart(c.key,c.likes,true)}</div>`).join('');
+  const comments=rankedComments(w).map(c=>`<div class="comment" id="comment-${c.key}">${avatar(c.name)}<div><strong>${esc(c.name)}</strong>${commentTime(c)}<p>${esc(c.text)}</p></div>${heart(c.key,c.likes,true)}</div>`).join('');
   return `<section class="discussion"><h2>全部评论 <small>${w.comments.length}</small></h2>
-    ${pending.map(c=>`<div class="comment pending">${avatar(c.name,true)}<div><strong>${esc(c.name)}</strong><span>审核中 · 仅自己可见</span><p>${esc(c.text)}</p></div></div>`).join('')}
+    ${pending.map(c=>`<div class="comment pending">${avatar(c.name,true)}<div><strong>${esc(c.name)}</strong>${commentTime(c)}<span>审核中 · 仅自己可见</span><p>${esc(c.text)}</p></div></div>`).join('')}
     ${comments || (!pending.length?'<div class="no-replies">暂无评论</div>':'')}
   </section>`;
 }
@@ -263,27 +265,8 @@ function detail() {
     <footer class="response">${w.stage===3?'<span class="closed">征集已结束，不再接收新评论</span>':button('reply',icon('PenLine',16)+'说两句…','write',w.id)}${heart(w.id,w.base)}</footer>`;
 }
 function profile() {
-  const {user,local}=state;
-  const wishes=(local?db.mine:content.wishes).filter(w=>w.name===user && w.name!=='匿名');
-  const comments=[];
-  // A local nickname can coincide with a sample user. Never mix their activity.
-  if(!local) for(const w of content.wishes) {
-    for(const c of rankedComments(w)) {
-      if(c.name===user) comments.push({...c,w});
-      for(const r of c.replies) if(r.name===user) comments.push({...r,w,parent:c.key});
-    }
-  }
-  const likes=wishes.reduce((sum,w)=>sum+count(w.id,w.base),0)+comments.reduce((sum,c)=>sum+(c.key?count(c.key,c.likes):0),0);
-  const section=state.section || (wishes.length?'wishes':'comments');
-  const tab=(id,name,n)=>button('profileTab',`${name} <small>${n}</small>`,section===id?'selected':'',id,`aria-pressed="${section===id}"`);
-  const rows=section==='wishes' ? wishes.map(w=>button('detail',`<span><small class="stage-text${w.stage}">${stages[w.stage]} · ${age(w)}</small><strong>${esc(w.title)}</strong></span>${icon('ChevronRight',18)}`,'activity',w.id))
-    : comments.map(c=>button('comments',`<span><small>${c.parent?'回复':age(c)}</small><strong>${esc(c.text)}</strong><p>${esc(c.w.title)}</p></span>${icon('ChevronRight',18)}`,'activity',c.w.id,`data-comment="${c.parent||c.key}" ${c.parent?'data-expand="true"':''}`));
-  return `${head('用户主页')}<main id="scroll" class="profile">
-    <div class="profile-cover">${pic('sail')}</div>
-    <section class="identity">${portrait(user,local)}<h2>${esc(user)}</h2><small>${icon('Heart',15)}获赞 ${likes}</small></section>
-    <nav class="filters" aria-label="公开动态">${tab('wishes','心愿',wishes.length)}${tab('comments','评论',comments.length)}</nav>
-    <section class="activities">${rows.join('')||`<div class="empty">${pic('empty')}<h3>暂无公开${section==='wishes'?'心愿':'评论'}</h3></div>`}</section>
-  </main>`;
+  return `<header class="subhead">${tool('back','ChevronLeft','返回','','',26)}</header>
+    <main id="scroll" class="profile"><h1>个人主页</h1></main>`;
 }
 function reader() {
   const p=content.articles[state.article];
@@ -298,13 +281,9 @@ function render() {
   app.innerHTML=views[state.view]();
   if(state.view==='wall') mountFeed();
   const scroll=$('#scroll');
-  if(state.view==='detail') {
-    for(const el of document.querySelectorAll('.thread')) el.open=state.expanded?.includes(el.closest('.comment').id);
-  }
   scroll.scrollTop=state.scroll;
   if(state.toComments && $('.discussion')) {
     const target=state.comment && document.getElementById('comment-'+state.comment);
-    if(target && state.expand) target.querySelector('.thread').open=true;
     scroll.scrollTop=(target||$('.discussion')).offsetTop-10;
     if(target) target.classList.add('target');
     remember({toComments:false,scroll:scroll.scrollTop});
@@ -462,21 +441,18 @@ document.addEventListener('click',e=>{
       }
       break;
     }
-    case 'profile': {
-      if(id==='匿名') break;
-      const expanded=[...document.querySelectorAll('.comment:has(.thread[open])')].map(c=>c.id);
-      remember({expanded});
-      visit({view:'profile',user:id,local:el.dataset.local==='true',section:null});break;
-    }
-    case 'profileTab': remember({section:id,scroll:0}); render(); break;
-    case 'detail': case 'comments': visit({view:'detail',id,toComments:act==='comments',comment:el.dataset.comment,expand:!!el.dataset.expand,expanded:[]}); break;
+    case 'profile': if(id!=='匿名') visit({view:'profile',user:id}); break;
+    case 'detail': case 'comments': visit({view:'detail',id,toComments:act==='comments',comment:el.dataset.comment}); break;
     case 'article': visit({view:'article',article:id,fromHome:state.view==='home'}); break;
     case 'sort': case 'publish': case 'rules': case 'reward': case 'reply': openSheet(act,id); break;
     case 'clear': search(''); $('#searchForm input').focus(); break;
     case 'like': {
       save({likes:toggle(db.likes,id)});
       const wasKey=e.detail===0;
-      el.outerHTML=heart(id,Number(el.dataset.base),el.classList.contains('small'));
+      const preview=el.closest('.highlights');
+      if(preview) preview.outerHTML=highlights(getWish(preview.closest('.wish').dataset.wish));
+      else if(el.closest('.discussion')) $('.discussion').outerHTML=discussion(getWish(state.id));
+      else el.outerHTML=heart(id,Number(el.dataset.base));
       if(wasKey) document.querySelector(`[data-act="like"][data-id="${id}"]`)?.focus({preventScroll:true});
       break;
     }
@@ -522,7 +498,7 @@ document.addEventListener('submit',e=>{
     const w=getWish(state.target);
     if(!w || w.stage===3 || !field('comment')) return;
     form.querySelector('button[type=submit]').disabled=true;
-    const saved=save({pending:[{id:w.id,name,text:field('comment')},...db.pending]});
+    const saved=save({pending:[{id:w.id,name,text:field('comment'),created:Date.now()},...db.pending]});
     back(()=>{remember({toComments:true,comment:null}); render(); if(saved) toast('评论已提交，审核通过后公开');});
   }
 });

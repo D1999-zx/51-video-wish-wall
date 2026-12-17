@@ -20,18 +20,9 @@
       "stage": 1,
       "hours": 2,
       "comments": [
-        {
-          "name": "瓜友A", "text": "希望按时间顺序整理", "likes": 26, "minutes": 84,
-          "replies": [{"name":"瓜友阿茶","text":"对，最好能对比联排和直播的差别。"}]
-        },
-        {
-          "name": "小夏", "text": "幕后准备也想看", "likes": 19, "minutes": 23,
-          "replies": [{"name":"雨巷","text":"我也想看后台换装的过程。"}]
-        },
-        {
-          "name": "追光的人", "text": "想听导播讲讲临时换场的故事。", "likes": 9, "minutes": 56,
-          "replies": [{"name":"晚会观众K","text":"尤其是零点倒计时那一段。"},{"name":"蓝莓","text":"还有舞台升降和灯光的配合。"}]
-        },
+        {"name":"瓜友A","text":"希望按时间顺序整理","likes":26,"minutes":84},
+        {"name":"小夏","text":"幕后准备也想看","likes":19,"minutes":23},
+        {"name":"追光的人","text":"想听导播讲讲临时换场的故事。","likes":19,"minutes":56},
         {"name":"风铃","text":"可以加一段彩排收音吗？","likes":32,"minutes":8}
       ],
       "articles": []
@@ -47,10 +38,7 @@
       "comments": [
         {"name":"路人甲","text":"原来夜里还有这么多忙碌的人。","likes":14,"minutes":375},
         {"name":"瓜妹","text":"圆梦了，来看一眼！","likes":5,"minutes":86},
-        {
-          "name":"瓜友阿茶","text":"最喜欢天亮前那班地铁。","likes":8,"minutes":315,
-          "replies":[{"name":"北城","text":"晨光照进车厢的那一刻很好看。"}]
-        }
+        {"name":"瓜友阿茶","text":"最喜欢天亮前那班地铁。","likes":8,"minutes":315}
       ],
       "articles": [
         1,
