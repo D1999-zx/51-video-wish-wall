@@ -3,7 +3,6 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 const letters = s => Array.from(s);
 const stages = ['全部','征集中','已圆梦','已结束'];
 const types = ['社会热门','明星曝光','网黄新作','成人短剧'];
-const mineTabs = ['我发布的','我点赞的','我评论的'];
 const size = 4;
 const STORAGE = '51-wish-app-v1';
 const app = $('#app'), modal = $('#modals');
@@ -44,8 +43,9 @@ function age(w) {
   return m<1?'刚刚':m<60?`${m}分钟前`:m<1440?`${Math.floor(m/60)}小时前`:m<2880?'昨天':`${Math.floor(m/1440)}天前`;
 }
 $('#status').innerHTML = `<strong>9:41</strong><i></i><span>${icon('Signal',17,3.1)}${icon('Wifi',17,2.8)}<b></b></span>`;
-const home = {view:'wall',stage:0,sort:'hot',query:'',page:1,scroll:0,depth:0,tab:0};
-let state = {...home,...history.state};
+const home = {view:'wall',stage:0,sort:'hot',query:'',page:1,scroll:0,depth:0};
+const restore = saved => saved?.view==='mine' ? {...home} : {...home,...saved};
+let state = restore(history.state);
 let returnFocus;
 let afterBack;
 const scrollTop = () => $('#scroll')?.scrollTop || 0;
@@ -75,7 +75,7 @@ function back(next) {
 }
 window.addEventListener('popstate',e=>{
   const closeOnly=!!state.sheet && !e.state?.sheet;
-  state = {...home,...e.state};
+  state = restore(e.state);
   if(closeOnly) { hideSheet(); returnFocus?.focus({preventScroll:true}); }
   else render();
   const callback=afterBack;
@@ -84,13 +84,6 @@ window.addEventListener('popstate',e=>{
 });
 history.scrollRestoration='manual';
 const head = (title,right='') => `<header class="subhead">${tool('back','ChevronLeft','返回','','',26)}<h1>${title}</h1>${right}</header>`;
-function bottom() {
-  return `<nav class="dock" aria-label="主导航">
-    ${button('wall',icon('LayoutGrid',22)+'心愿墙',state.view==='wall'?'current':'')}
-    ${button('publish',icon('Plus',21,2.4)+'发布心愿','primary compose')}
-    ${button('mine',icon('UserRound',22)+'我的心愿',state.view==='mine'?'current':'')}
-  </nav>`;
-}
 function banner() {
   return `<header class="banner">
     <div class="brandrow"><div class="logo"><b>51</b>视频</div>${button('rules',icon('CircleHelp',15)+'心愿规则','rules')}</div>
@@ -99,13 +92,10 @@ function banner() {
     <div class="search-actions" ${state.query?'':'hidden'}>${tool('clear','CircleX','清空搜索','','',17)}<button type="submit">搜索</button></div></form>
   </header>`;
 }
-function tabs(items,active,act) {
-  return items.map((name,i)=>button(act,name,i===active?'selected':'',i,`aria-pressed="${i===active}"`)).join('');
-}
 function filters() {
-  const mine=state.view==='mine';
-  return `<nav class="filters ${mine?'mytabs':''}" aria-label="${mine?'我的记录':'心愿状态'}">
-    ${mine?tabs(mineTabs,state.tab,'mytab'):tabs(stages,state.stage,'stage')+button('sort',icon('ArrowDownWideNarrow',16,2.1)+(state.sort==='hot'?'最热':'最新'),'sort','','aria-label="心愿排序"')}
+  return `<nav class="filters" aria-label="心愿状态">
+    ${stages.map((name,i)=>button('stage',name,i===state.stage?'selected':'',i,`aria-pressed="${i===state.stage}"`)).join('')}
+    ${button('sort',icon('ArrowDownWideNarrow',16,2.1)+(state.sort==='hot'?'最热':'最新'),'sort','','aria-label="心愿排序"')}
   </nav>`;
 }
 function heart(key,n,small=false) {
@@ -142,18 +132,11 @@ function related(w,full) {
   }).join('')}</section>`;
 }
 function card(w) {
-  const pending = db.pending.find(c=>c.id===w.id);
-  const details = state.view==='mine' && state.tab===2 && pending ? `<div class="end-note">我的评论 · 审核中<p>${esc(pending.text)}</p></div>`:highlights(w);
   return `<article class="wish" data-wish="${w.id}">${author(w)}<h2>${button('detail',esc(w.title),'title',w.id)}</h2>
-    ${related(w,false)}${details}${actions(w)}</article>`;
+    ${related(w,false)}${highlights(w)}${actions(w)}</article>`;
 }
 function results() {
   const items=all();
-  if(state.view==='mine') {
-    if(state.tab===0) return db.mine;
-    const ids=state.tab===1?[...db.likes].reverse().map(key=>key.split('-')[0]):db.pending.map(c=>c.id);
-    return [...new Set(ids)].map(id=>items.find(w=>w.id===id)).filter(Boolean);
-  }
   const query=state.query.trim().toLowerCase();
   const now=Date.now();
   const when=w=>w.created || now-w.hours*3600000;
@@ -161,9 +144,8 @@ function results() {
     .sort((a,b)=>(state.sort==='hot'? count(b.id,b.base)-count(a.id,a.base) : 0) || when(b)-when(a));
 }
 function empty() {
-  const mine=state.view==='mine',publishable=!mine||state.tab===0;
-  const text=mine?['你还没有发布心愿','还没有点赞过心愿或评论','你还没有发表过评论'][state.tab]:state.query?`没有找到“${esc(state.query)}”相关的心愿`:'暂无这类心愿';
-  return `<div class="empty">${pic('empty')}<h3>${text}</h3>${publishable?button('publish',state.query?'带着关键词发布心愿':'发布第一条心愿','primary'):''}${(!mine||state.tab!==0)?button('reset','查看全部心愿','text-link'):''}</div>`;
+  const text=state.query?`没有找到“${esc(state.query)}”相关的心愿`:'暂无这类心愿';
+  return `<div class="empty">${pic('empty')}<h3>${text}</h3>${button('reset','查看全部心愿','text-link')}</div>`;
 }
 function listBody() {
   const items=results(), pages=Math.ceil(items.length/size);
@@ -172,11 +154,11 @@ function listBody() {
   const pager=pages>1?`<nav class="pager" aria-label="心愿翻页">${button('page',icon('ChevronLeft',17)+'上一页','',current-1,current===1?'disabled':'')}
     <label>${current} / ${pages}${icon('ChevronDown',14)}<select aria-label="跳转页码" id="pageNum">${Array.from({length:pages},(_,i)=>`<option value="${i+1}" ${current===i+1?'selected':''}>第 ${i+1} 页</option>`).join('')}</select></label>
     ${button('page','下一页'+icon('ChevronRight',17),'',current+1,current===pages?'disabled':'')}</nav>`:'';
-  return `${state.query&&state.view==='wall'?`<p class="found">找到 ${items.length} 条心愿</p>`:''}${items.slice((current-1)*size,current*size).map(card).join('')}${pager}`;
+  return `${state.query?`<p class="found">找到 ${items.length} 条心愿</p>`:''}${items.slice((current-1)*size,current*size).map(card).join('')}${pager}`;
 }
 function list() {
-  const mine=state.view==='mine';
-  return `${mine?head('我的心愿'):''}<main id="scroll" class="feed">${mine?'':banner()}${filters()}<div id="list">${listBody()}</div></main>${bottom()}`;
+  return `<main id="scroll" class="feed">${banner()}${filters()}<div id="list">${listBody()}</div></main>
+    <footer class="dock">${button('publish',icon('Plus',21,2.4)+'发布心愿','primary compose')}</footer>`;
 }
 function discussion(w) {
   const pending=db.pending.filter(c=>c.id===w.id);
@@ -259,9 +241,7 @@ function replyForm() {
 function rules() {
   return `<div class="steps">
     <section>${icon('PenLine')}<div><h3>发布心愿</h3><p>用 10 至 120 个字写清想看的内容，可以匿名。请尊重他人隐私，不传播未经核实的消息。</p></div></section>
-    <section>${icon('Heart')}<div><h3>一起攒热度</h3><p>点赞支持感兴趣的心愿，也可以评论补充线索。待审评论仅自己可见，不计入公开评论数。</p></div></section>
     <section>${icon('Send')}<div><h3>有偿投稿</h3><p>征集期间可向编辑提供有权使用的素材。稿件通过审核后有机会获得现金奖励。</p></div></section>
-    <section>${icon('CircleCheck')}<div><h3>查看进展</h3><p>已圆梦的心愿会附上相关内容。征集结束后保留原评论，不再接收新评论。</p></div></section>
   </div>${button('close','知道了','primary wide')}`;
 }
 function rewardInfo(w) {
@@ -270,11 +250,7 @@ function rewardInfo(w) {
     <section>${icon('Send')}<div><h3>联系编辑</h3><p>在 Telegram 核对投稿联系人后，自行发送材料。</p>
     ${button('copyAccount','@ningzhi001 '+icon('Copy',15),'text-link','','aria-label="复制投稿联系人"')}</div></section>
     <section>${icon('BadgeCheck')}<div><h3>等待审核</h3><p>投稿过审后可获现金奖励，具体金额以编辑审核结果为准。</p></div></section>
-    </div>${button('pitch',icon('PenLine',17)+'整理投稿文案','primary wide',w.id)}`;
-}
-function pitchForm(w) {
-  return `<form id="pitchForm"><label class="fieldname" for="pitch">投稿文案</label><textarea id="pitch" rows="8" maxlength="4000">选题标题：${esc(w.title)}\n事件时间与背景：\n主要经过：\n公开来源链接：\n图片说明及视频资料：</textarea>
-    <p class="hint">文案只会复制到剪贴板，不会自动发送给编辑。</p><button class="primary wide" type="submit">${icon('Copy',18)}复制投稿文案</button></form>`;
+    </div>`;
 }
 function openSheet(sheet,target) {
   returnFocus=document.activeElement;
@@ -292,10 +268,10 @@ function showSheet() {
   const w=getWish(state.target);
   const panels={
     rules:['心愿规则',rules],publish:['发布吃瓜心愿',publishForm],reply:['写评论',replyForm],
-    reward:['有偿投稿',()=>rewardInfo(w)],pitch:['整理投稿文案',()=>pitchForm(w)],
+    reward:['有偿投稿',()=>rewardInfo(w)],
     sort:['心愿排序',()=>[['hot','Flame','最热'],['new','Clock3','最新']].map(([id,symbol,text])=>button('choose',icon(symbol,19)+text+(state.sort===id?icon('Check',19):''),'option',id,`aria-pressed="${state.sort===id}"`)).join('')]
   };
-  if(!panels[state.sheet] || (['reward','pitch','reply'].includes(state.sheet) && !w)) { back(); return; }
+  if(!panels[state.sheet] || (['reward','reply'].includes(state.sheet) && !w)) { back(); return; }
   const [title,body]=panels[state.sheet];
   modal.innerHTML=`<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1"><header><h2 id="sheetTitle">${title}</h2>${tool('close','X','关闭')}</header><div class="sheet-body">${body()}</div></section>`;
   app.inert=true;
@@ -304,7 +280,6 @@ function showSheet() {
   (state.sheet==='reply'?$('#replyForm textarea'):$('.sheet')).focus({preventScroll:true});
 }
 async function copyText(value) {
-  if(!value.trim()) return toast('请先填写投稿文案');
   try { await navigator.clipboard.writeText(value); }
   catch {
     const temp=document.createElement('textarea');
@@ -312,7 +287,7 @@ async function copyText(value) {
     let ok=false;
     try { ok=document.execCommand('copy'); } catch {}
     temp.remove();
-    if(!ok) { $('#pitch')?.select(); return toast('无法自动复制，请长按选择文字'); }
+    if(!ok) return toast('无法自动复制，请长按选择文字');
   }
   toast('已复制到剪贴板');
 }
@@ -321,11 +296,6 @@ function search(value) {
   if(field.value!==value) field.value=value;
   $('.search-actions').hidden=!value;
   setList({query:value},true);
-}
-function goWall(reset) {
-  if(state.view==='mine' && !reset && state.depth) { back(); return; }
-  if(reset || state.view!=='wall') { remember({...home,sheet:null}); render(); }
-  else $('#scroll').scrollTo({top:0,behavior:'smooth'});
 }
 document.addEventListener('click',e=>{
   if(e.target===modal) { back(); return; }
@@ -338,14 +308,8 @@ document.addEventListener('click',e=>{
   const {act,id}=el.dataset;
   switch(act) {
     case 'back': case 'close': back(); break;
-    case 'wall': goWall(false); break;
-    case 'reset': goWall(true); break;
-    case 'mine':
-      if(state.view==='mine') $('#scroll').scrollTo({top:0,behavior:'smooth'});
-      else visit({view:'mine',page:1,tab:0});
-      break;
+    case 'reset': remember({...home,sheet:null}); render(); break;
     case 'stage': setList({stage:Number(id)}); break;
-    case 'mytab': setList({tab:Number(id)}); break;
     case 'choose': back(()=>setList({sort:id})); break;
     case 'page': setList({page:Number(id)}); break;
     case 'detail': case 'comments': visit({view:'detail',id,toComments:act==='comments'}); break;
@@ -354,15 +318,9 @@ document.addEventListener('click',e=>{
     case 'clear': search(''); $('#searchForm input').focus(); break;
     case 'like': {
       save({likes:toggle(db.likes,id)});
-      if(state.view==='mine' && state.tab===1) {
-        const top=scrollTop();
-        remember({page:Math.max(1,Math.min(state.page,Math.ceil(results().length/size)))});
-        $('#list').innerHTML=listBody(); $('#scroll').scrollTop=top;
-      } else {
-        const wasKey=e.detail===0;
-        el.outerHTML=heart(id,Number(el.dataset.base),el.classList.contains('small'));
-        if(wasKey) document.querySelector(`[data-act="like"][data-id="${id}"]`)?.focus({preventScroll:true});
-      }
+      const wasKey=e.detail===0;
+      el.outerHTML=heart(id,Number(el.dataset.base),el.classList.contains('small'));
+      if(wasKey) document.querySelector(`[data-act="like"][data-id="${id}"]`)?.focus({preventScroll:true});
       break;
     }
     case 'follow': {
@@ -370,7 +328,6 @@ document.addEventListener('click',e=>{
       $('.author').outerHTML=author(w,true); break;
     }
     case 'copyAccount': copyText('@ningzhi001'); break;
-    case 'pitch': remember({sheet:'pitch'}); showSheet(); break;
   }
 });
 document.addEventListener('input',e=>{
@@ -415,7 +372,6 @@ document.addEventListener('submit',e=>{
     const saved=save({pending:[{id:w.id,name,text:field('comment')},...db.pending]});
     back(()=>{remember({toComments:true}); render(); if(saved) toast('评论已提交，审核通过后公开');});
   }
-  if(form.id==='pitchForm') copyText($('#pitch').value);
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape' && (state.sheet || state.view!=='wall')) { e.preventDefault(); back(); }

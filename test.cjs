@@ -20,6 +20,17 @@ async function run(browser) {
   const visible=async s=>l(s).first().waitFor();
   const closed=async()=>l('.sheet').waitFor({state:'hidden'});
   const close=async()=>{ await act('close'); await closed(); };
+  const inspectPanels=async()=>{
+    await act('rules');
+    assert.deepEqual(await l('.sheet h3').allTextContents(),['发布心愿','有偿投稿']);
+    check((await text('.sheet')).includes('10 至 120'),'rules');
+    await layout('rules'); await close();
+    await act('reward','w1');
+    check((await text('.sheet')).includes('现金奖励'),'paid contribution');
+    check(await l('.sheet-body button').count()===1 && await l('.sheet-body [data-act=copyAccount]').isVisible(),'only contact copy remains');
+    check(!(await text('.sheet')).includes('整理投稿文案'),'no pitch editor');
+    await layout('paid contribution'); await close();
+  };
   const back=async target=>{await tap('.subhead [data-act=back]');await visible(target);};
   const layout=async label=>{
     const faults=await p.evaluate(async()=>{
@@ -41,20 +52,22 @@ async function run(browser) {
   check(await text('.title')===wishes[0].title,'hot order');
   for (const [width,height] of [[320,568],[360,740],[375,812],[390,844],[414,896],[430,932],[768,1024],[1366,768],[1440,960],[844,390]]) {
     await p.setViewportSize({width,height}); await layout(width+' list');
+    check(await l('.dock button').count()===1 && await text('.dock button')==='发布心愿',width+' single publish button');
+    const dock=await l('.dock').boundingBox(), compose=await l('.compose').boundingBox();
+    check(Math.abs(compose.x+compose.width/2-dock.x-dock.width/2)<1 && compose.height>=44 && compose.y+compose.height<=height,width+' centered and visible');
     await act('publish'); await visible('#wishText'); await layout(width+' publish');
     await l('#publishForm button[type=submit]').scrollIntoViewIfNeeded();
     const box=await l('#publishForm button[type=submit]').boundingBox();
     check(box.y+box.height<=height+1,width+' submit accessible'); await close();
   }
   await p.setViewportSize({width:390,height:844});
-  await act('rules'); check((await text('.sheet')).includes('10 至 120'),'rules'); await close();
+  await inspectPanels();
   await act('like','w1'); check(await text('[data-id=w1].vote')==='129','wish like');
   await act('like','w1-0');check(await text('[data-id=w1-0]')==='27','comment like');
   await p.reload(); await visible('.title'); check(await text('[data-id=w1].vote')==='129','saved likes');
   await act('like','w1'); check(await text('[data-id=w1].vote')==='128','unlike');
-  await act('reward','w1'); check((await text('.sheet')).includes('现金奖励'),'paid contribution');
-  await act('pitch');check((await l('#pitch').inputValue()).includes(wishes[0].title),'pitch preset');await close();
   await act('detail','w1');await visible('.discussion');
+  await inspectPanels();
   await act('follow');check(await text('.follow')==='已关注','follow');
   await act('reply');await visible('#replyForm');await layout('reply');
   await l('[name=comment]').fill('   ');check(await l('#replyForm button').isDisabled(),'reject whitespace');
@@ -78,9 +91,10 @@ async function run(browser) {
   await act('page',2);check(await text('.title')===wishes[4].title,'paging ahead');
   await l('#pageNum').selectOption('5');check(await text('.title')===wishes[16].title,'page jump');
   await act('page',4);check(await text('.title')===wishes[12].title,'paging back');
-  await act('wall');await l('[name=query]').fill('瓜友阿茶');check(await l('.wish').count()===1,'search author');
+  await l('[name=query]').fill('瓜友阿茶');check(await l('.wish').count()===1,'search author');
   await l('[name=query]').fill('跨年晚会');check(await text('.title')===wishes[0].title,'search title');
-  await l('[name=query]').fill('大剧院冬日音乐会');await visible('.empty');await tap('.empty .primary');
+  await l('[name=query]').fill('大剧院冬日音乐会');await visible('.empty');
+  check(await l('[data-act=publish]').count()===1,'empty results use footer');await act('publish');
   check(await l('#wishText').inputValue()==='大剧院冬日音乐会','empty search preset');
   const submit='#publishForm button[type=submit]';
   await l('#wishText').fill('123456789'); check(await l(submit).isDisabled(),'9 characters');
@@ -91,9 +105,8 @@ async function run(browser) {
   check(await l('.nickname').isHidden(),'anonymous nickname hidden');await close();
   await act('publish');check(await l('#wishText').inputValue()===title && await l('[name=anon]').isChecked(),'draft restored');
   await tap(submit);await closed();await visible('.wish');check(await text('.title')===title && await text('.byline strong')==='匿名','published anonymously');
-  await act('mine');check(await text('.title')===title,'my wishes');await act('mytab',2);
-  check((await text('.end-note')).includes('幕后换场'),'my replies');await act('mytab',1);
-  check(await l('.wish').count()===2,'liked wishes and comments');await act('wall');await visible('.banner');
+  check(await text('.sort')==='最新' && await text('.selected')==='全部','return to latest after publishing');
+  check(await l('[data-act=mine],[data-act=mytab],[data-act=wall]').count()===0,'no bottom tabs');
   await l('[name=query]').fill('明星曝光');check(await text('.title')===title,'search type');await act('clear');
   await act('publish');const longTitle='想找一个电影的故事 <b>不是标签</b> '+'a'.repeat(110);
   await l('#wishText').fill(longTitle);await l('[name=nickname]').fill('我自己的昵称'); await tap(submit); await closed();
