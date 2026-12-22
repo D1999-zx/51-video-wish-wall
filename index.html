@@ -749,7 +749,8 @@ function keepDraft() {
 }
 function replyForm() {
   return `<form id="replyForm"><div class="editor"><textarea name="comment" rows="4" maxlength="500" aria-label="评论内容" placeholder="说说你的想法，或补充一条线索…"></textarea><div><span>审核通过后公开</span><output>0 / 500</output></div></div>
-    <label class="nickname">昵称<input name="nickname" maxlength="20" placeholder="怎么称呼你" value="瓜友小满"></label>
+    <label class="switchline">匿名评论<input type="checkbox" name="anonymous" role="switch" aria-controls="replyNickname"></label>
+    <label id="replyNickname" class="nickname">昵称<input name="nickname" value="瓜友小满" readonly></label>
     <button type="submit" disabled class="primary wide">发送评论</button></form>`;
 }
 function rules() {
@@ -890,8 +891,11 @@ document.addEventListener('input',e=>{
 document.addEventListener('compositionend',e=>e.target.dispatchEvent(new Event('input',{bubbles:true})));
 document.addEventListener('change',e=>{
   const {target:t}=e;
-  if(t.name==='anon') {
-    t.form.elements.nickname.disabled=t.checked; $('.nickname').hidden=t.checked; keepDraft();
+  if(t.name==='anon' && t.form?.id==='publishForm') {
+    t.form.elements.nickname.disabled=t.checked; t.form.querySelector('.nickname').hidden=t.checked; keepDraft();
+  }
+  if(t.name==='anonymous' && t.form?.id==='replyForm') {
+    $('#replyNickname').hidden=t.checked;
   }
 });
 document.addEventListener('submit',e=>{
@@ -913,6 +917,7 @@ document.addEventListener('submit',e=>{
     const w=getWish(state.target);
     if(!w || w.stage===3 || !field('comment')) return;
     form.querySelector('button[type=submit]').disabled=true;
+    const name=values.has('anonymous')?'匿名':'瓜友小满';
     const saved=save({pending:[{id:w.id,name,text:field('comment'),created:Date.now()},...db.pending]});
     back(()=>{remember({toComments:true,comment:null}); render(); if(saved) toast('评论已提交，审核通过后公开');});
   }

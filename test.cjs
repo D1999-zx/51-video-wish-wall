@@ -46,7 +46,7 @@ async function run(browser) {
       if(document.documentElement.scrollWidth>window.innerWidth+1) result.push('page');
       await Promise.all([...document.images].map(i=>i.decode()));
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      for (const el of document.querySelectorAll('#scroll,#app,.shortcuts,.search-row,.wall-entry,#homeSearch,.search-box,.tiles,.sheet-body,.filters,.author,.dock,.actions,.title,.choices,.primary,.story,.editor,.nickname,.response,.reader,.profile,.highlights,.submission,.waterfall')) {
+      for (const el of document.querySelectorAll('#scroll,#app,.shortcuts,.search-row,.wall-entry,#homeSearch,.search-box,.tiles,.sheet-body,.filters,.author,.dock,.actions,.title,.choices,.primary,.story,.editor,.switchline,.nickname,.response,.reader,.profile,.highlights,.submission,.waterfall')) {
         if(el.clientWidth && el.scrollWidth>el.clientWidth+1) result.push(el.className);
       }
       const columns=new Map();
@@ -141,19 +141,29 @@ async function run(browser) {
   await act('detail','w1');await visible('.discussion');
   await inspectPanels();
   await tap('.intro .avatar-link');await profileOf(wishes[0].name);await back('.discussion');
-  await act('reply');await visible('#replyForm');await layout('reply');
+  await p.setViewportSize({width:320,height:568});
+  await act('reply');await visible('#replyForm');await layout('320 reply');
+  check(await l('#replyForm [name=nickname]').getAttribute('readonly')!==null && await l('#replyForm [name=nickname]').inputValue()==='瓜友小满','comment nickname is fixed');
+  check(!(await l('#replyForm [name=anonymous]').isChecked()) && await l('#replyNickname').isVisible(),'anonymous comment defaults off');
   await l('[name=comment]').fill('   ');check(await l('#replyForm button').isDisabled(),'reject whitespace');
   await l('[name=comment]').fill('也想看幕后换场的花絮。'); await tap('#replyForm button');await visible('.pending');
   check((await text('.pending')).includes('仅自己可见'),'private pending');
   check(await text('.discussion h2 small')==='4','no new public comments');
   check(await text('.pending time')==='刚刚','new comment time');
   await tap('.pending .avatar-link');await profileOf('瓜友小满');await back('.pending');
+  await act('reply');await visible('#replyForm');await tap('#replyForm [name=anonymous]');
+  check(await l('#replyNickname').isHidden(),'anonymous hides fixed nickname');
+  await l('[name=comment]').fill('匿名补充一条线索。');await tap('#replyForm button');await visible('.pending');
+  assert.deepEqual(await l('.pending strong').allTextContents(),['匿名','瓜友小满'],'anonymous and named comments submitted');
+  check(await l('.pending').nth(0).locator('.avatar-link').count()===0 && await l('.pending').nth(0).locator('.anonymous').count()===1,'anonymous comment has no profile link');
+  check(await l('.pending').nth(1).locator('.avatar-link').count()===1,'named comment keeps profile link');
   const stored=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('51-wish-app-v1')));
   const previous=await stored();
+  assert.deepEqual(previous.pending.map(c=>c.name),['匿名','瓜友小满'],'both comment identities persisted');
   check(!('following' in previous),'new data has no following list');
   await p.evaluate(data=>localStorage.setItem('51-wish-app-v1',JSON.stringify(data)),{...previous,following:[wishes[0].name]});
   await p.reload();await visible('.pending');check(await text('[data-id=w1-0]')==='27','persisted comment like');
-  check(Date.parse(await l('.pending time').getAttribute('datetime'))===previous.pending[0].created,'timestamp survives reload');
+  check(Date.parse(await l('.pending time').nth(0).getAttribute('datetime'))===previous.pending[0].created,'timestamp survives reload');
   assert.deepEqual(await stored(),previous,'only legacy following list removed');
   check(!(await text('.detail')).includes('关注') && await l('[data-act=follow]').count()===0,'no legacy follow state in detail');
   await back('.wish');await act('stage',2);check(await l('.stage2').count()===wishes.filter(w=>w.stage===2).length,'only fulfilled');
